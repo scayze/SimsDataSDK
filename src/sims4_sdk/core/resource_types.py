@@ -15,6 +15,8 @@ TUNING_TYPE_ID: Final = 0x03B33DDF
 SIM_TEMPLATE_TYPE_ID: Final = 0x0CA4C78B
 #: Individual loot (``action`` instance manager) XML, such as ``LootActions``.
 ACTION_TUNING_TYPE_ID: Final = 0x0C772E27
+#: Individual trait tuning XML (``trait`` instance manager).
+TRAIT_TUNING_TYPE_ID: Final = 0xCB5FDDC7
 #: One blob containing all tuning for a package (XML or binary ``DATA``).
 COMBINED_TUNING_TYPE_ID: Final = 0x62E94D38
 #: Localized string table.
@@ -57,6 +59,7 @@ RESOURCE_TYPE_LABELS: Final[dict[int, str]] = {
     TUNING_TYPE_ID: "Tuning XML",
     SIM_TEMPLATE_TYPE_ID: "Sim Template Tuning",
     ACTION_TUNING_TYPE_ID: "Action Tuning",
+    TRAIT_TUNING_TYPE_ID: "Trait Tuning",
     COMBINED_TUNING_TYPE_ID: "Combined Tuning",
     STRING_TABLE_TYPE_ID: "String Table (STBL)",
     SIMDATA_TYPE_ID: "SimData (DATA)",
