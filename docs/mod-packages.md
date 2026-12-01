@@ -113,6 +113,119 @@ The IDs above are illustrative; look them up in `ws.catalog` for your build.
   defaults from `Catalog.initial_lot_trait_ids` and the available traits and
   challenges from `Catalog.lot_traits`.
 
+## Tray Sims, new households, and placement plans
+
+```python
+from pathlib import Path
+
+from sims4_sdk import Sims4Workspace
+from sims4_sdk.mods import (
+    StarterMemberEdit, copy_tray_sims, move_starter_households,
+    new_starter_household, starter_household_override, write_package,
+)
+
+ws = Sims4Workspace(include_mods=False)
+world = ws.static_data().world
+registry = ws.lot_registry()
+tray = ws.user_dir / "Tray"
+
+# Add three Tray vampires to an existing household, with edits in the same call.
+vampires = copy_tray_sims((tray / "0x00000000!0x0efc162432e70119.householdbinary").read_bytes(),
+                          namespace="my_mod:straud_vampires")
+straud = registry.lot("Straud Mansion").starter_household_id
+key = next(key for key in world.household_resources if key.instance == straud)
+resources = dict([starter_household_override(
+    key, world.household_resources[key].raw, funds=50000, add_members=vampires.members,
+    members={vampires.sim_ids[tray_id]: StarterMemberEdit(skills={16700: 1540.0})
+             for tray_id in vampires.sim_ids},
+)])
+print(vampires.dropped_links)  # Links to Tray Sims that were not copied.
+
+# A new household on a vacant lot, one without a lot, and a household moved off its lot.
+couple = new_starter_household(world, copy_tray_sims(couple_bytes, namespace="my_mod:alto"),
+                               namespace="my_mod:alto", funds=20000)
+parents = new_starter_household(world, copy_tray_sims(parents_bytes, namespace="my_mod:alto_parents"),
+                                namespace="my_mod:alto_parents", name="Alto",
+                                region_id=registry.lot("Brook Bungalow").region_id)
+resources.update(move_starter_households(world, registry, {
+    couple.household_id: registry.lot("Brook Bungalow"),
+    parents.household_id: None,
+    registry.lot("Pancakes' Place").starter_household_id: None,  # Moves out, keeps no lot.
+}, new_households=[couple, parents]))
+write_package("households.package", resources.items())
+```
+
+- **`copy_tray_sims`** copies each Sim's message from a `.householdbinary`
+  as it is: appearance, genetics, outfits, body, voice, traits, likes,
+  skills, careers, aspiration and pets. Every Sim gets an ID derived from
+  `namespace` and its Tray ID, so the same project exports the same package.
+  Spouse, fiance, steady, relationship, genealogy and pregnancy links
+  between copied Sims follow the new IDs; links to other Sims are dropped
+  and listed in `dropped_links`. Cached zone, world and lot names and the
+  premade template ID are removed. Other played-save data in the gameplay
+  message (field 47) is kept.
+- **`starter_household_override(..., add_members=...)`** appends the copied
+  Sims; `members` edits apply to them too, so one override carries all
+  changes to a record. Added Sims take the household ID that the record's
+  members store. A household holds at most eight Sims and pets. Records of
+  version 0, 1 and 2 are supported; others raise `ModPackageError`.
+- **`new_starter_household`** builds a record from the layout of a game
+  record (its household ID, last played Sim and history links point at the
+  new household) plus string tables for the name and description. It is
+  only loaded once a plan places it.
+- **`move_starter_households`** checks the whole end state of a plan:
+  swaps, chains, moving onto a lot another move frees, moving apartment,
+  rental and university households, and `None` for no lot. A household
+  without a lot is listed in its world's region description through a lot
+  manifest copied from another household without a lot in the same world,
+  and still shows in Manage Households. It refuses two households on one
+  lot, a lot that stays occupied, and destinations that are not home lots
+  (`HOME_VENUE_IDS`). It returns each changed manifest and region
+  description once, keyed by resource key; region overrides keep every
+  listed ID and combine all changes to a region.
+- **Sim IDs in game:** the IDs are stable in the package, but the game gives
+  every Sim of a starter household a new ID when it creates a save (this
+  happens to the game's own premade Sims too). Find copied Sims in a save by
+  name, or through their household's `premade_household_id`.
+- **Packs and custom content:** `copy.content` lists each Sim's CAS parts
+  (all outfits and body data), skin tone, traits and skills, and
+  `tray_sim_requirements(copy, ws.installation.packages,
+  ws.extract_static().collected.sources, installed_packs=[...])` groups them
+  by pack (`BASE`, a pack code, `MOD`, or `MISSING`). The game ships every
+  pack's data in `Delta`, but in a new save a Sim keeps only content from
+  packs the player owns: without them it loses those traits and skills and
+  appears without that hair or clothing. Pass the codes of the installed
+  pack folders (`iter_pack_root_folders`) to get `unavailable_packs`.
+
+## Marker traits
+
+```python
+from sims4_sdk import ResourceKey
+from sims4_sdk.core.resource_types import SIMDATA_TYPE_ID
+from sims4_sdk.mods import MARKER_TRAIT_TEMPLATE_ID, marker_trait
+
+collected = ws.extract_static().collected  # Also used for tuning below.
+template = collected.tuning(MARKER_TRAIT_TEMPLATE_ID)
+# Trait SimData lives in group 0x005FDD0C.
+simdata_key = ResourceKey(SIMDATA_TYPE_ID, 0x005FDD0C, MARKER_TRAIT_TEMPLATE_ID)
+trait = marker_trait("my_mod:trait_PRSO_Marker", template,
+                     (simdata_key, ws.installation.find_resource(*simdata_key)))
+resources.update(trait.resources)
+# Then StarterMemberEdit(trait_ids=[*member.trait_ids, trait.trait_id])
+```
+
+The trait copies only `ages`, `species`, `icon` and `trait_type` from a
+hidden template and sets `min_lod_value` to `MINIMUM`, so it stays on Sims
+of unplayed households. The SimData is the template's, renamed.
+
+## Reading tuning
+
+`collected.tuning(id_or_name)` returns a `TuningElement`, and
+`TuningElement.resolved()` a standalone copy with every reference inlined.
+`collected.module(name)` does the same for any module tuning block, such as
+`dynasty.dynasty_tunings`; `CombinedTuning.resolved_module(name)` and
+`resolve_references` are the lower-level forms.
+
 Export against the intended game patch and installed packs. Overrides of the
 same resource key can conflict, including two packages that edit different
 pairs in the relationship module. Combine changes for each resource before

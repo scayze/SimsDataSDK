@@ -51,13 +51,12 @@ from ..core.resource_types import (
 from .values import TuningView
 from .relationships import (
     FRIENDSHIP_TRACK_ID,
-    RELATIONSHIP_MODULES,
     ROMANCE_TRACK_ID,
     RelationshipTuningData,
     extract_relationship_tuning,
     has_interval_data,
 )
-from .lot_traits import LOT_TRAITS_MODULE, extract_initial_lot_traits, extract_lot_traits
+from .lot_traits import extract_initial_lot_traits, extract_lot_traits
 from .worlds import WorldData
 
 __all__ = [
@@ -71,7 +70,7 @@ __all__ = [
 
 ProgressCallback = Optional[Callable[[str], None]]
 
-CACHE_VERSION = "source-resolved-9"
+CACHE_VERSION = "source-resolved-10"
 
 _MODEL_CLASSES = frozenset(
     {
@@ -113,7 +112,6 @@ _SCANNED_TYPES = _GEOGRAPHY_TYPES | frozenset(
 )
 
 #: Module tuning kept whole so packages can override it.
-_CAPTURED_MODULES = (*RELATIONSHIP_MODULES, LOT_TRAITS_MODULE)
 
 _DAY_NAMES = ("SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY")
 
@@ -259,6 +257,30 @@ class CollectedPackageData:
     )
     diagnostics: list[ExtractionIssue] = field(default_factory=list)
 
+    def tuning(self, key: int | str) -> Optional[TuningElement]:
+        """Find the winning tuning by instance ID or name (exact, then case-insensitive).
+
+        Call :meth:`TuningElement.resolved` for standalone XML with every
+        reference inlined.
+        """
+        if isinstance(key, int):
+            return self.entries.get(key)
+        exact = [entry for entry in self.entries.values() if entry.name == key]
+        if not exact:
+            folded = key.casefold()
+            exact = [entry for entry in self.entries.values() if entry.name.casefold() == folded]
+        return exact[0] if len(exact) == 1 else None
+
+    def module(self, name: str) -> Optional[ET.Element]:
+        """Return a module tuning block (``<M n=...>``) with references inlined.
+
+        Every module of the scanned packages is available, such as
+        ``dynasty.dynasty_tunings``; the last
+        package that defines a module wins, as in the game.
+        """
+        combined = self.tuning_modules.get(name)
+        return None if combined is None else combined.resolved_module(name)
+
 
 def add_simdata_statistics(catalog: Catalog, data: CollectedPackageData,
                            strings: dict[int, str]) -> None:
@@ -350,9 +372,8 @@ def collect_package_data(
                     ))
                     continue
                 if include_modules:
-                    for module_name in _CAPTURED_MODULES:
-                        if module_name in combined.modules:
-                            data.tuning_modules[module_name] = combined
+                    for module_name in combined.modules:
+                        data.tuning_modules[module_name] = combined
                 for tuning in combined:
                     try:
                         if tuning.instance_id == 0 and len(combined.entries) == 1:
@@ -436,9 +457,8 @@ def collect_package_data(
             for tuning in combined:
                 add_tuning(tuning, entry_source)
             if include_modules:
-                for module_name in _CAPTURED_MODULES:
-                    if module_name in combined.modules:
-                        data.tuning_modules[module_name] = combined
+                for module_name in combined.modules:
+                    data.tuning_modules[module_name] = combined
                 for track_id in (FRIENDSHIP_TRACK_ID, ROMANCE_TRACK_ID):
                     element = combined.find_by_instance_id(track_id)
                     if element is not None and has_interval_data(element):

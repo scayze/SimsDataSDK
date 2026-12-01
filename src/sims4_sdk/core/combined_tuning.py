@@ -31,6 +31,7 @@ __all__ = [
     "decode_binary_tuning",
     "decode_binary_tuning_tree",
     "is_binary_tuning",
+    "resolve_references",
 ]
 
 
@@ -269,6 +270,15 @@ class TuningElement:
                 return self._resolve(child)
         return None
 
+    def resolved(self) -> ET.Element:
+        """Return a standalone copy with every ``<r>`` reference inlined.
+
+        The copy can be read like individual tuning XML or written to a
+        package. Raises :class:`CombinedTuningError` for a missing or
+        circular reference.
+        """
+        return resolve_references(self.element, self._references)
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "class": self.cls,
@@ -283,6 +293,29 @@ class TuningElement:
             f"TuningElement(class={self.cls!r}, name={self.name!r}, "
             f"instance_id=0x{self.instance_id:016X})"
         )
+
+
+def resolve_references(
+    element: ET.Element, references: _ReferenceTable, _active: frozenset = frozenset(),
+) -> ET.Element:
+    """Copy a tuning node, replacing ``<r x="...">`` references with their targets.
+
+    The reference's own attributes (such as ``n``) are kept on the copy.
+    """
+    if element.tag == "r":
+        ref = element.get("x")
+        target = references.resolve(element)
+        if target is None or ref in _active:
+            raise CombinedTuningError(f"invalid combined tuning reference: {ref!r}")
+        clone = resolve_references(target, references, _active | {ref})
+        clone.attrib.pop("x", None)
+        clone.attrib.update((key, value) for key, value in element.attrib.items() if key != "x")
+    else:
+        clone = ET.Element(element.tag, element.attrib)
+        clone.text = element.text
+        clone.extend(resolve_references(child, references, _active) for child in element)
+    clone.tail = element.tail
+    return clone
 
 
 def _list_text(element: ET.Element, references: _ReferenceTable) -> list[str]:
@@ -395,6 +428,11 @@ class CombinedTuning:
     def find_module(self, name: str) -> Optional[ET.Element]:
         """Return a module-level ``<M n="...">`` block, if present."""
         return self.modules.get(name)
+
+    def resolved_module(self, name: str) -> Optional[ET.Element]:
+        """Return a module block as standalone XML with references inlined."""
+        module = self.find_module(name)
+        return None if module is None else resolve_references(module, self.references)
 
     def index_by_instance_id(self) -> dict[int, TuningElement]:
         return {entry.instance_id: entry for entry in self.entries}

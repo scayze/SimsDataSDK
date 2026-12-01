@@ -359,10 +359,13 @@ def parse_lot_manifest(
 ) -> LotRecord:
     """Parse one ``0x729F6C4F`` record.
 
-    The lot name and description keys are at fixed offsets.  The optional
-    household block is located by scanning for a ``(name_key, description_key,
-    uint64 household_id)`` triple; passing ``household_ids`` (the instances that
-    actually exist) makes that detection exact.
+    The lot name and description keys are at fixed offsets.  In the known
+    layouts (version 7 and 18) the household block ``(name_key,
+    description_key, uint64 household_id)`` is at a fixed offset too, and a
+    non-zero household ID marks an assigned household even when a key is 0.
+    For other layouts the block is located
+    by scanning.  Passing ``household_ids`` (the instances that actually
+    exist) ignores references to records that are not installed.
     """
     if len(data) < 0x10:
         raise WorldDataError(f"record is too small ({len(data)} bytes)")
@@ -379,12 +382,18 @@ def parse_lot_manifest(
         raw=data,
     )
 
-    block = _find_household_block(data, household_ids, strings)
     location = _LOT_MANIFEST_LAYOUTS.get((_u32(data, 0), len(data)))
     if location is not None:
-        template_offset, description_offset, _ = location
+        template_offset, description_offset, block = location
         record.lot_template_id = _u64(data, template_offset) or None
         record.lot_description_id = _u64(data, description_offset) or None
+        # Known layouts store the block at a fixed offset, and either text
+        # key can be 0.
+        household_id = _u64(data, block + 8)
+        if not household_id or (household_ids is not None and household_id not in set(household_ids)):
+            block = None
+    else:
+        block = _find_household_block(data, household_ids, strings)
     if block is None:
         return record
 
@@ -609,11 +618,17 @@ def _decode_tracker(data: bytes, schema: str) -> dict:
 
 
 def _packed_traits(data: bytes) -> list[int]:
-    """``gameplay.10`` is a message whose field 1 is packed trait IDs."""
+    """Read ``gameplay.10``: a message whose repeated field 1 holds trait IDs.
+
+    The game writes them packed (wire type 2); other tools write one varint
+    per trait (wire type 0). Both encodings are valid and may be mixed.
+    """
     traits: list[int] = []
     for number, wire, value in _fields(data, "trait list"):
         if number == 1 and wire == 2:
             traits.extend(_read_packed_varints(value))
+        elif number == 1 and wire == 0:
+            traits.append(value)
     return traits
 
 

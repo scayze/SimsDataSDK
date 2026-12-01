@@ -4,6 +4,52 @@ Every release lists what changed and, under **Breaking changes**, what you
 need to adjust in your project when you update. Breaking changes ship without
 deprecated aliases or fallbacks.
 
+## 0.11.0
+
+### Breaking changes
+
+- Lot manifests in the known layouts (version 7 and 18) now read the
+  household at its fixed offset, so households whose name or description
+  key is 0 are found. This adds the households without a lot that region
+  descriptions list to `WorldData.lot_resources`; `lot_registry()` lists
+  no new lots because those manifests have no lot. The
+  static cache version is now `source-resolved-10`; existing caches are
+  rebuilt on first use.
+- `CollectedPackageData.tuning_modules` holds every module tuning block,
+  not only the relationship and lot trait modules.
+
+### Added
+
+- `copy_tray_sims` prepares Tray Sims for starter households: complete Sim
+  data, stable new IDs per namespace, rewritten links between copied Sims,
+  and a report of dropped links (`TraySimCopy`, `DroppedLink`).
+  `TraySimCopy.content` and `tray_sim_requirements` report the packs and
+  custom content each copied Sim needs (`TraySimContent`,
+  `TraySimRequirements`, `CAS_PART_TYPE_ID`, `SKIN_TONE_TYPE_ID`).
+- `starter_household_override(..., add_members=...)` adds Sims to an
+  existing household together with the other edits, and checks the
+  eight-member limit. Version 1 records are supported.
+- `new_starter_household` creates a new household record and its text.
+- `move_starter_households` places households as one checked plan: swaps,
+  chains, no lot (through the region description), apartments, rentals,
+  university housing, and new households. `HOME_VENUE_IDS` lists the home
+  venues.
+- `marker_trait` creates a hidden trait without effects that stays on
+  unplayed Sims (`MarkerTrait`, `MARKER_TRAIT_TEMPLATE_ID`,
+  `TRAIT_TUNING_TYPE_ID`).
+- Public tuning reading: `TuningElement.resolved()`,
+  `CombinedTuning.resolved_module()`, `resolve_references`, and
+  `CollectedPackageData.tuning()` and `.module()`.
+- `docs/lot-starting-builds.md`: where world lots store their starting
+  building, the blueprint format, and an in-game test showing that a Mods
+  package cannot replace it.
+
+### Fixed
+
+- `parse_premade_household` reads trait IDs stored one per field (wire
+  type 0) as well as packed, and `StarterMemberEdit.trait_ids` keeps the
+  encoding a record uses.
+
 ## 0.10.0
 
 ### Breaking changes

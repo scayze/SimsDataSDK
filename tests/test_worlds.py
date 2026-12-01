@@ -384,3 +384,14 @@ def test_world_lookup_preserves_multiple_records_with_same_sim_id() -> None:
     world = WorldData(households={1: first, 2: second})
     assert world.find_members(10) == [(first, first.members[0]), (second, second.members[0])]
     assert world.find_members(99) == []
+
+
+def test_parse_lot_manifest_reads_household_with_a_zero_text_key() -> None:
+    # Region-listed manifests of households without a lot store no description key.
+    data = bytearray(162)
+    struct.pack_into("<I", data, 0, 18)
+    struct.pack_into("<IIQ", data, 114, 0x1B26CD3D, 0, 84459107534742196)
+    record = parse_lot_manifest(bytes(data), instance=0x70BF1, household_ids={84459107534742196})
+    assert (record.household_id, record.household_name_key, record.household_description_key) == (
+        84459107534742196, 0x1B26CD3D, None)
+    assert parse_lot_manifest(bytes(data), household_ids=set()).household_id is None
