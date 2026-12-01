@@ -1,9 +1,10 @@
 # Lot starting builds (research notes)
 
-These notes answer the first step of the request to start new saves with
-Tray builds on chosen lots. **The SDK does not offer this yet.** Nothing
-below has been tested in game; the findings come from reading an installed
-game (base game plus the packs under `Delta`) in December 2026.
+These notes answer the request to start new saves with Tray builds on
+chosen lots. **The SDK does not offer this: on game build 1.129.39.1030 a
+Mods package cannot replace a lot's starting build** (see "In-game test").
+The format findings come from an installed game (base game plus the pack
+data under `Delta`) in December 2026.
 
 ## Where a world lot's building lives
 
@@ -43,23 +44,44 @@ check):
 3. Every blueprint `LDNB` has 23 of the 24 record types of Brook Bungalow's
    world architecture (only `0xA691F240` is missing); some add up to ten more.
 
-## Feasibility
+## Blueprint object fields
 
-A Tray build could become a lot's starting build only by **converting** it:
+Matching 1,331 objects of 25 game blueprints with the same lots' world
+objects (by object type) gives this mapping to the `lot_objects` text:
 
-- **Architecture:** prefix the blueprint's `LDNB` with its length. Unknown:
-  whether `0xA691F240` is required, whether the extra record types are
-  accepted, and how lot size, rotation, terrain, the venue record and the
-  u64-pair table must be adjusted.
-- **Objects:** turn the blueprint's binary objects into the `lot_objects`
-  text format. The field numbers differ from saves (position is field 3 in
-  blueprints, 5 in saves; the definition ID may be field 15) and some
-  blueprint data (such as field 21) may have no text equivalent.
-- **Loading:** it is unproven that a Mods package can override resources
-  that ship inside `.world` files.
+| Blueprint field | World field | Notes |
+| --- | --- | --- |
+| 3.1 / 3.2 | `translation` / `orientation` | all match within 0.01 |
+| 5 | `level` | all match |
+| 6 | `parent_id` | IDs differ; the parent's type matches |
+| 7 | `slot_hash` | all match |
+| 9 | `object_state_idx` | all match |
+| 10 | `parent_type` | all match (0 or 1) |
+| 12 | `light_color` | present on the same objects |
+| 13 | `scale` | all match |
+| 14 | `light_dimmer_value` | all match |
+| 15 | `object_def_guid64` | used to pair the objects |
 
-Before any converter is written, test in a fresh save that a Mods package
-with a small edit of one lot's `0x91568FD8` resource (same key) changes the
-lot. If the game ignores it, this route is closed and Tray builds still have
-to be placed from the Gallery. If it works, decode a real Tray `.blueprint`
-of the same lot size and compare it with the world pair.
+Unknown: field 16 (not `geo_state_id`, which is 0 for most world
+objects), `parent_location` (blueprint field 11 is always 0), fields 19,
+21 and 22, the second value of the u64-pair table, and the `0xA691F240`
+architecture record (one 8-byte value, in 1,042 of 1,046 world lots).
+
+In a save, each zone's type 6 record holds the architecture `LDNB` (field
+2, without a length prefix) and the objects (field 3, one 3.1 entry per
+object; 3.1.30 is the object definition ID). New saves contain such a
+record for every zone, visited or not.
+
+## In-game test
+
+Three Mods packages replaced Brook Bungalow's two world resources under
+their own keys (`0x12952634` and `0x91568FD8`, group 0, instance
+`0x963966C4E4917BAB`): objects only (264 objects cut to 128 plus a new
+bed), architecture only (Parkshore's, same 40×30 size), and a converted
+Slipshod Mesquite blueprint (both resources). In each new save, Brook
+Bungalow still had its 264 original objects and its original architecture,
+and the map showed the original house. **The game ignores these overrides
+in Mods packages.** Changing files in the game install or another loading
+route were not tried, so Tray builds still have to be placed from the
+Gallery; the converter could not be tested because the game never read
+its output.

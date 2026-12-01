@@ -41,7 +41,8 @@ deprecated aliases or fallbacks.
   `CombinedTuning.resolved_module()`, `resolve_references`, and
   `CollectedPackageData.tuning()` and `.module()`.
 - `docs/lot-starting-builds.md`: where world lots store their starting
-  building and what replacing it with a Tray build would take.
+  building, the blueprint format, and an in-game test showing that a Mods
+  package cannot replace it.
 
 ### Fixed
 
