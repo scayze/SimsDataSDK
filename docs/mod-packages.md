@@ -212,7 +212,7 @@ of unplayed households. The SimData is the template's, renamed.
 `collected.tuning(id_or_name)` returns a `TuningElement`, and
 `TuningElement.resolved()` a standalone copy with every reference inlined.
 `collected.module(name)` does the same for any module tuning block, such as
-`sims.dynasty.dynasty_tuning`; `CombinedTuning.resolved_module(name)` and
+`dynasty.dynasty_tunings`; `CombinedTuning.resolved_module(name)` and
 `resolve_references` are the lower-level forms.
 
 Export against the intended game patch and installed packs. Overrides of the

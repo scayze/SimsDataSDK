@@ -11,7 +11,8 @@ deprecated aliases or fallbacks.
 - Lot manifests in the known layouts (version 7 and 18) now read the
   household at its fixed offset, so households whose name or description
   key is 0 are found. This adds the households without a lot that region
-  descriptions list, and more `occupied` lots in `lot_registry()`. The
+  descriptions list to `WorldData.lot_resources`; `lot_registry()` lists
+  no new lots because those manifests have no lot. The
   static cache version is now `source-resolved-10`; existing caches are
   rebuilt on first use.
 - `CollectedPackageData.tuning_modules` holds every module tuning block,

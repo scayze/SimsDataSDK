@@ -275,7 +275,7 @@ class CollectedPackageData:
         """Return a module tuning block (``<M n=...>``) with references inlined.
 
         Every module of the scanned packages is available, such as
-        ``sims.dynasty.dynasty_tuning`` or ``careers.career_tuning``; the last
+        ``dynasty.dynasty_tunings``; the last
         package that defines a module wins, as in the game.
         """
         combined = self.tuning_modules.get(name)
