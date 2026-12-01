@@ -158,7 +158,7 @@ write_package("households.package", resources.items())
 - **`copy_tray_sims`** copies each Sim's message from a `.householdbinary`
   as it is: appearance, genetics, outfits, body, voice, traits, likes,
   skills, careers, aspiration and pets. Every Sim gets an ID derived from
-  `namespace` and its Tray ID, so the same project exports the same IDs.
+  `namespace` and its Tray ID, so the same project exports the same package.
   Spouse, fiance, steady, relationship, genealogy and pregnancy links
   between copied Sims follow the new IDs; links to other Sims are dropped
   and listed in `dropped_links`. Cached zone, world and lot names and the
@@ -183,8 +183,19 @@ write_package("households.package", resources.items())
   (`HOME_VENUE_IDS`). It returns each changed manifest and region
   description once, keyed by resource key; region overrides keep every
   listed ID and combine all changes to a region.
-- The packs and custom content a copied Sim needs are not reported yet: the
-  SDK does not index CAS parts.
+- **Sim IDs in game:** the IDs are stable in the package, but the game gives
+  every Sim of a starter household a new ID when it creates a save (this
+  happens to the game's own premade Sims too). Find copied Sims in a save by
+  name, or through their household's `premade_household_id`.
+- **Packs and custom content:** `copy.content` lists each Sim's CAS parts
+  (all outfits and body data), skin tone, traits and skills, and
+  `tray_sim_requirements(copy, ws.installation.packages,
+  ws.extract_static().collected.sources, installed_packs=[...])` groups them
+  by pack (`BASE`, a pack code, `MOD`, or `MISSING`). The game ships every
+  pack's data in `Delta`, but in a new save a Sim keeps only content from
+  packs the player owns: without them it loses those traits and skills and
+  appears without that hair or clothing. Pass the codes of the installed
+  pack folders (`iter_pack_root_folders`) to get `unavailable_packs`.
 
 ## Marker traits
 

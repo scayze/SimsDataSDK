@@ -330,3 +330,37 @@ def test_marker_trait_copies_a_hidden_template_without_effects():
 
     with pytest.raises(ModPackageError, match="does not belong"):
         marker_trait("x", template, (key, _trait_simdata("other")))
+
+
+def test_copied_sims_report_their_content_and_packs(tmp_path):
+    from types import SimpleNamespace
+
+    from conftest import build_package
+    from sims4_sdk.installation import PackageInfo
+    from sims4_sdk.mods import CAS_PART_TYPE_ID, SKIN_TONE_TYPE_ID, tray_sim_requirements
+
+    outfit = _bytes_field(1, _bytes_field(5, _bytes_field(1, struct.pack("<2Q", 0xA1, 0xB2))))
+    body = _bytes_field(28, _bytes_field(5, _bytes_field(1, _bytes_field(1, bytes([0xC3, 0x01])))))
+    extra = _varint_field(10, 0x5E) + _bytes_field(21, outfit) + body
+    sim = _sim(MOM, "Mom", extra=extra)
+    payload = _bytes_field(1, _bytes_field(6, sim))
+    copy = copy_tray_sims(struct.pack("<II", 0, len(payload)) + payload, namespace="c")
+    content = copy.content[0]
+    assert content.sim_id == copy.sim_ids[MOM]
+    assert (content.cas_part_ids, content.skin_tone_id, content.trait_ids) == ((0xA1, 0xB2, 0xC3), 0x5E, (10, 11))
+
+    def package(name, resources):
+        path = tmp_path / name
+        path.write_bytes(build_package([{"type": kind, "group": 0, "instance": instance, "data": b"x"}
+                                        for kind, instance in resources]))
+        return path
+
+    packages = [
+        PackageInfo(package("base.package", [(CAS_PART_TYPE_ID, 0xA1), (SKIN_TONE_TYPE_ID, 0x5E)]), pack="BASE"),
+        PackageInfo(package("ep12.package", [(CAS_PART_TYPE_ID, 0xA1), (CAS_PART_TYPE_ID, 0xB2)]), pack="EP12"),
+    ]
+    sources = {10: SimpleNamespace(pack="BASE", is_mod=False), 11: SimpleNamespace(pack="EP06", is_mod=False)}
+    report = tray_sim_requirements(copy, packages, sources, installed_packs=["EP12"])
+    assert report.packs[content.sim_id] == {"BASE": (0xA1, 0x5E, 10), "EP06": (11,), "EP12": (0xB2,),
+                                            "MISSING": (0xC3,)}
+    assert report.unavailable_packs == ("EP06",)

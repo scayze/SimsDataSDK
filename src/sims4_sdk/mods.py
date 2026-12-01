@@ -39,6 +39,9 @@ __all__ = [
     "starter_household_text",
     "copy_tray_sims",
     "TraySimCopy",
+    "TraySimContent",
+    "TraySimRequirements",
+    "tray_sim_requirements",
     "DroppedLink",
     "new_starter_household",
     "NewStarterHousehold",
@@ -807,6 +810,22 @@ class DroppedLink:
 
 
 @dataclass(frozen=True)
+class TraySimContent:
+    """Game content one copied Sim uses, by ID.
+
+    ``cas_part_ids`` are CAS parts (resource type ``0x034AEECB``) from every
+    outfit and from the Sim's body data; ``skin_tone_id`` is a skin tone
+    resource (``0x0354796A``).
+    """
+
+    sim_id: int
+    cas_part_ids: tuple[int, ...] = ()
+    skin_tone_id: Optional[int] = None
+    trait_ids: tuple[int, ...] = ()
+    skill_ids: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
 class TraySimCopy:
     """Tray Sims prepared for a starter household record.
 
@@ -819,6 +838,7 @@ class TraySimCopy:
     members: tuple[bytes, ...]
     sim_ids: Mapping[int, int]
     dropped_links: tuple[DroppedLink, ...] = ()
+    content: tuple[TraySimContent, ...] = ()
     household_name: str = ""
     household_description: str = ""
     funds: Optional[int] = None
@@ -980,6 +1000,46 @@ class _Remapper:
         return _drop_fields(member, _TRAY_PLACEMENT_FIELDS)
 
 
+def _path_ids(data: bytes, path: Sequence[int], *, fixed64: bool) -> list[int]:
+    """Collect IDs at a field path; every step may repeat, the last may be packed."""
+    number, rest = path[0], path[1:]
+    values: list[int] = []
+    for tag, wire, value in iter_fields(data):
+        if tag != number:
+            continue
+        if rest:
+            if wire == 2:
+                values.extend(_path_ids(value, rest, fixed64=fixed64))
+        elif wire in (0, 1):
+            values.append(_id_value(wire, value))
+        elif wire == 2 and fixed64 and len(value) % 8 == 0:
+            values.extend(struct.unpack(f"<{len(value) // 8}Q", value))
+        elif wire == 2:
+            from .catalog.worlds import _read_packed_varints
+
+            values.extend(_read_packed_varints(value))
+    return values
+
+
+def _sim_content(member: bytes) -> TraySimContent:
+    try:
+        parts = (_path_ids(member, (21, 1, 5, 1), fixed64=True)  # Every outfit.
+                 + _path_ids(member, (28, 5, 1, 1), fixed64=False)
+                 + _path_ids(member, (28, 6, 1, 1), fixed64=False))
+        skin = _path_ids(member, (10,), fixed64=False)
+        traits = _path_ids(member, (30, 10, 1), fixed64=False)
+        skills = _path_ids(member, (30, 13, 1, 1), fixed64=False)
+    except Sims4SDKError as exc:
+        raise ModPackageError(f"unreadable Sim data: {exc}") from exc
+    return TraySimContent(
+        _sim_id(member),
+        tuple(dict.fromkeys(part for part in parts if part)),
+        skin[0] if skin and skin[0] else None,
+        tuple(dict.fromkeys(traits)),
+        tuple(dict.fromkeys(skills)),
+    )
+
+
 def _drop_fields(data: bytes, numbers) -> bytes:
     output = bytearray()
     end = 0
@@ -1059,7 +1119,7 @@ def copy_tray_sims(
     text = {number: value.decode("utf-8", "replace") for number, wire, value in fields
             if wire == 2 and number in (3, 11)}
     funds = next((value for number, wire, value in fields if (number, wire) == (4, 0)), None)
-    return TraySimCopy(copied, mapping, tuple(remapper.dropped),
+    return TraySimCopy(copied, mapping, tuple(remapper.dropped), tuple(map(_sim_content, copied)),
                        household_name=text.get(3, ""), household_description=text.get(11, ""),
                        funds=funds)
 
@@ -1470,3 +1530,84 @@ def marker_trait(
         (ResourceKey(TRAIT_TUNING_TYPE_ID, group, trait_id), _xml(root)),
         (ResourceKey(SIMDATA_TYPE_ID, key.group, trait_id), _rename_simdata(data, template.name, name)),
     ))
+
+
+#: CAS part and skin tone resource types.
+CAS_PART_TYPE_ID = 0x034AEECB
+SKIN_TONE_TYPE_ID = 0x0354796A
+
+
+@dataclass(frozen=True)
+class TraySimRequirements:
+    """Which packs or custom content each copied Sim's content comes from.
+
+    ``packs`` maps a new Sim ID to ``{pack: IDs}``. A pack is ``BASE``, a
+    pack code such as ``EP12``, ``MOD`` for custom content, or ``MISSING``
+    when no scanned package has the item. ``unavailable_packs`` lists pack
+    codes the Sims need whose full pack folder is not installed: the game
+    ships every pack's data in ``Delta`` folders, but a Sim only keeps
+    content from packs the player owns. Without them, the Sim loses those
+    traits and skills and is shown without those clothes or hair.
+    """
+
+    packs: Mapping[int, Mapping[str, tuple[int, ...]]]
+    unavailable_packs: tuple[str, ...] = ()
+
+
+def tray_sim_requirements(
+    copy: TraySimCopy,
+    packages: Iterable,
+    tuning_sources: Mapping[int, object],
+    *,
+    installed_packs: Iterable[str] | None = None,
+) -> TraySimRequirements:
+    """Report the packs and custom content copied Tray Sims need.
+
+    ``packages`` are :class:`~sims4_sdk.installation.PackageInfo` values,
+    usually ``workspace.installation.packages`` (with mods for custom
+    content). CAS parts and skin tones are looked up in their indexes; traits
+    and skills in ``tuning_sources`` (``collected.sources``). Pass the
+    installed pack codes as ``installed_packs`` (for example from
+    :func:`sims4_sdk.paths.iter_pack_root_folders`) to fill
+    ``unavailable_packs``.
+    """
+    from .core.dbpf import DBPF
+
+    wanted = {CAS_PART_TYPE_ID: set(), SKIN_TONE_TYPE_ID: set()}
+    for content in copy.content:
+        wanted[CAS_PART_TYPE_ID].update(content.cas_part_ids)
+        if content.skin_tone_id:
+            wanted[SKIN_TONE_TYPE_ID].add(content.skin_tone_id)
+    owners: dict[tuple[int, int], str] = {}
+    for info in packages:
+        try:
+            package = DBPF(info.path)
+        except (Sims4SDKError, OSError):
+            continue
+        label = "MOD" if info.is_mod else info.pack
+        for entry in package.iter_entries_for_types(set(wanted)):
+            identity = (entry.key.type_id, entry.key.instance)
+            if entry.key.instance in wanted[entry.key.type_id] and not entry.is_null:
+                # Prefer the base game, then the first pack that has it.
+                if identity not in owners or label == "BASE":
+                    owners[identity] = label
+
+    def tuning_pack(instance: int) -> str:
+        source = tuning_sources.get(instance)
+        if source is None:
+            return "MISSING"
+        return "MOD" if getattr(source, "is_mod", False) else (getattr(source, "pack", None) or "MISSING")
+
+    result: dict[int, dict[str, tuple[int, ...]]] = {}
+    for content in copy.content:
+        grouped: dict[str, list[int]] = {}
+        items = [(owners.get((CAS_PART_TYPE_ID, part), "MISSING"), part) for part in content.cas_part_ids]
+        if content.skin_tone_id:
+            items.append((owners.get((SKIN_TONE_TYPE_ID, content.skin_tone_id), "MISSING"), content.skin_tone_id))
+        items += [(tuning_pack(item), item) for item in (*content.trait_ids, *content.skill_ids)]
+        for pack, item in items:
+            grouped.setdefault(pack, []).append(item)
+        result[content.sim_id] = {pack: tuple(ids) for pack, ids in sorted(grouped.items())}
+    needed = {pack for packs in result.values() for pack in packs} - {"BASE", "MOD", "MISSING"}
+    unavailable = () if installed_packs is None else tuple(sorted(needed - set(installed_packs)))
+    return TraySimRequirements(result, unavailable)

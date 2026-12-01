@@ -23,6 +23,9 @@ deprecated aliases or fallbacks.
 - `copy_tray_sims` prepares Tray Sims for starter households: complete Sim
   data, stable new IDs per namespace, rewritten links between copied Sims,
   and a report of dropped links (`TraySimCopy`, `DroppedLink`).
+  `TraySimCopy.content` and `tray_sim_requirements` report the packs and
+  custom content each copied Sim needs (`TraySimContent`,
+  `TraySimRequirements`, `CAS_PART_TYPE_ID`, `SKIN_TONE_TYPE_ID`).
 - `starter_household_override(..., add_members=...)` adds Sims to an
   existing household together with the other edits, and checks the
   eight-member limit. Version 1 records are supported.
