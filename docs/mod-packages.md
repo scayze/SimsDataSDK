@@ -7,6 +7,9 @@ package atomically and raises `FileExistsError` if the destination is taken.
 Copy the result into the game's Mods folder and enable custom content and mods.
 The package produced by this example requires no script or in-game command.
 
+For replacing buildings before the first world map, see
+[Tray builds in a new game](lot-starting-builds.md).
+
 ```python
 from xml.etree import ElementTree as ET
 

@@ -98,7 +98,10 @@ write_package("move-bff.package", resources)
 Use the clean registry and a vacant residential destination. The helper
 builds both version 18 manifest overrides for a baked premade household,
 including clearing its original assignment. Include both overrides in one
-package. The in-game Gallery can place the chosen Tray build.
+package.
+
+For placing Tray builds before the first world map, see
+[Tray builds in a new game](lot-starting-builds.md).
 
 The lot description and street relationship is described in the
 [EA modding forum](https://forums.ea.com/discussions/the-sims-4-mods-and-custom-content-en/updated-more-bt-requests-lot-description-0x01942e2c-and-street-description-0xa68/2591157).

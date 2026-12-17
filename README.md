@@ -51,6 +51,8 @@ Build a standalone mod from existing game resources with
 [`sims4_sdk.mods`](docs/mod-packages.md).
 For build browsing and destination selection, see
 [Tray lots and the world lot registry](docs/world-and-tray-lots.md).
+For Studio's starting-building workflow, see
+[Tray builds in a new game](docs/lot-starting-builds.md).
 
 ## Data and serialization
 

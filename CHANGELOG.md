@@ -40,3 +40,9 @@ deprecated aliases or fallbacks.
 - `LotThumbnailIndex` and `Sims4Workspace.lot_thumbnails()` for the static
   lot previews the game ships, with shared placeholder detection.
 - `StringTable.to_bytes`, `SkillCurve.xp_for_level`, and `ACTION_TUNING_TYPE_ID`.
+
+### Documentation
+
+- Document the tested New Game script path for starting Tray builds,
+  game-assisted preparation from the local Library, and the world generation
+  trace that separates new worlds from existing saves.
